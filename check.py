@@ -36,3 +36,19 @@ with TemporaryDirectory() as directory:
     invoke(str(path), success=False)
 
 print("Sample and edge cases passed.")
+
+root = Path(__file__).resolve().parent
+with TemporaryDirectory() as directory:
+    path = Path(directory) / "case.json"
+    data = json.loads((root / "sample.json").read_text(encoding="utf-8"))
+    data.update({'trees': [{'id': '1', 'block': 'A'}, {'id': '2', 'block': 'B'}], 'quotas': {'A': 0, 'B': 1}})
+    path.write_text(json.dumps(data), encoding="utf-8-sig")
+    args = [sys.executable, "app.py"] + [str(path)]
+    actual = json.loads(subprocess.check_output(args, cwd=root, timeout=30))
+    assert actual["alternates"] == {'A': '1', 'B': None}, actual
+
+    data.update({'quotas': {'A': -1}})
+    path.write_text(json.dumps(data), encoding="utf-8")
+    bad = subprocess.run(args, cwd=root, capture_output=True, timeout=30)
+    assert bad.returncode == 2 and bad.stderr and not bad.stdout, bad
+print("alternates and input validation passed.")

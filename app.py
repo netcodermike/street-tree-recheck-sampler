@@ -55,6 +55,7 @@ def sample_trees(data):
         text = json.dumps([seed, block, key], separators=(",", ":"))
         return sha256(text.encode("utf-8")).digest(), key
 
+    alternates = {}
     result = {}
     if not isinstance(data["quotas"], dict):
         raise ValueError("quotas must map each block name to a count")
@@ -63,11 +64,12 @@ def sample_trees(data):
         if block in result or type(quota) is not int or quota < 0:
             raise ValueError("Each normalized block requires one nonnegative integer quota")
         pool = sorted(by_block.get(block, []), key=lambda key: rank(block, key))
+        alternates[block] = pool[quota] if quota < len(pool) else None
         selected = pool[:quota]
         result[block] = {"quota": quota, "selected": selected, "eligible_count": len(pool),
                          "recently_inspected": sorted(excluded_by_block.get(block, [])),
                          "shortfall": quota - len(selected)}
-    return {"as_of": today.isoformat(), "seed": seed,
+    return {"alternates": alternates, "as_of": today.isoformat(), "seed": seed,
             "unplanned_blocks": sorted((by_block.keys() | excluded_by_block.keys()) - result.keys()),
             "blocks": result}
 
@@ -77,7 +79,7 @@ def main():
     parser.add_argument("input", type=Path)
     args = parser.parse_args()
     try:
-        report = sample_trees(json.loads(args.input.read_text(encoding="utf-8")))
+        report = sample_trees(json.loads(args.input.read_text(encoding="utf-8-sig")))
     except (OSError, ValueError, TypeError, KeyError) as error:
         print(f"Invalid input: {error}", file=sys.stderr)
         return 2
